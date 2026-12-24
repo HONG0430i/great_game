@@ -57,9 +57,43 @@ jobs:
     needs: build
     if: needs.build.outputs.ready == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  e2e:
+    needs: [build, deploy]
+    if: needs.build.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Install browser engine
+        run: |
+          npm i --no-save "playwright@$(node -p "require('playwright-core/package.json').version")"
+          npx playwright install --with-deps chromium
+
+      - name: 线上真机冒烟（进入游戏、移动、战斗）
+        env:
+          SMOKE_CHANNEL: ''
+        run: node tools/smoke.mjs "${{ needs.deploy.outputs.page_url }}"
+
+      - name: 上传证据
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: .artifacts/
+          if-no-files-found: ignore

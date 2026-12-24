@@ -34,12 +34,12 @@
 
 ## 构建与发布
 
-- 技术栈：Vite 6 + Three.js 0.170 + 原生 ES Modules（JavaScript + JSDoc），构建产物 `dist/`。
-- `vite.config` 的 `base` 必须是 `'/great_game/'` 或 `'./'`，否则 Pages 子路径下资源 404。
+- 技术栈：以 GAME 的决策为准。当前发布版本（v0.1.0）为**零依赖原生 ES Modules + Canvas 2D（2.5D 俯视角）+ WebAudio**；若迁移到打包器/3D 引擎，只需保持：`npm run build` 产出 `dist/`、`base` 为 `/great_game/` 或 `./`、无运行时 CDN 依赖，ENG 的部署与 E2E 链路无需改动。
+- 所有资源引用保持相对路径（`./`），以适配 Pages 子路径 `/great_game/`；不要出现以 `/` 开头的资源路径。
 - 禁止依赖运行时 CDN：所有资源随仓库发布，保证离线可运行。
-- Pages 由 GitHub Actions 部署（`.github/workflows/deploy-pages.yml`），推送 `main` 自动上线：
+- Pages 由 GitHub Actions 部署（`.github/workflows/deploy-pages.yml`），推送 `main` 自动上线；部署后自动跑线上真机 E2E（`tools/smoke.mjs`）：
   https://hong0430i.github.io/great_game/
-- 本地验证：`npm ci && npm run build`，`node tools/serve.mjs` 打开 http://localhost:4173 。
+- 本地验证：`npm ci && npm run build`，`node tools/serve.mjs` 打开 http://localhost:4173 ；真机冒烟 `node tools/smoke.mjs http://localhost:4173/`；长跑 `node tools/soak.mjs http://localhost:4173/ 60`。
 
 ## 验收基线（每次合并前）
 
