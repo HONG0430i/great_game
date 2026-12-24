@@ -76,7 +76,7 @@ export class Vehicle {
       if (e.dead) continue;
       if (dist(this.x, this.y, e.x, e.y) < this.radius + e.radius + 4) {
         const dmg = Math.abs(this.speed) * 0.12;
-        if (e.damage(dmg, this.x, this.y, audio)) {
+        if (e.damage(dmg, 14, this.x, this.y, audio, fx)) {
           const a = Math.atan2(e.y - this.y, e.x - this.x);
           e.vx += Math.cos(a) * 240;
           e.vy += Math.sin(a) * 240;

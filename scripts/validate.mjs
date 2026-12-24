@@ -17,7 +17,7 @@ function walk(dir, out = []) {
     const p = path.join(dir, name);
     const st = fs.statSync(p);
     if (st.isDirectory()) {
-      if (name === '.git' || name === 'node_modules') continue;
+      if (name === '.git' || name === 'node_modules' || name === 'dist') continue;
       walk(p, out);
     } else out.push(p);
   }

@@ -127,7 +127,7 @@ export class Enemy {
             missiles.push({
               x: this.x, y: this.y,
               vx: Math.cos(a) * 340, vy: Math.sin(a) * 340,
-              r: 9, damage: t.damage, life: 2.4, color: '#ff3b5c', from: this.name,
+              r: 9, damage: t.damage, posture: 12, life: 2.4, color: '#ff3b5c', from: this.name,
             });
             audio?.sfx('fire');
           } else {
@@ -203,8 +203,8 @@ export class Enemy {
 
   damage(amount, posture, fromX, fromY, audio, fx) {
     if (this.dead) return false;
-    this.hp -= amount;
-    this.posture += posture;
+    this.hp -= amount || 0;
+    this.posture += posture || 0;
     this.hurtFlash = 0.14;
     const a = Math.atan2(this.y - fromY, this.x - fromX);
     this.vx += Math.cos(a) * 130;
