@@ -340,6 +340,13 @@ class Game {
     }
     if (this.mode !== 'playing') return;
 
+    // 处决慢动作（combat.slowmo 标记）：真实 dt 递减计时，世界 dt 缩放至 22%，
+    // 渲染与输入仍全速，保证演出期间不破坏输入响应（Issue #3）
+    if (this.combat.slowmo > 0) {
+      this.combat.slowmo = Math.max(0, this.combat.slowmo - dt);
+      dt *= 0.22;
+    }
+
     this.env.update(dt);
     this.progression.tick(dt, this);
     this.worldstate.tick(dt, this);

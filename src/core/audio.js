@@ -133,7 +133,21 @@ export class AudioEngine {
     };
 
     switch (type) {
+      // 三段轻击：音高/亮度逐段递进，第三段叠加高频泛音
       case 'slash': make('sawtooth', 620, 140, 0.13, 0.14, 2400); break;
+      case 'slash1': make('sawtooth', 540, 160, 0.12, 0.13, 2200); break;
+      case 'slash2': make('sawtooth', 680, 190, 0.13, 0.14, 2600); break;
+      case 'slash3':
+        make('sawtooth', 820, 230, 0.15, 0.16, 3200);
+        make('triangle', 1240, 480, 0.10, 0.05);
+        break;
+      case 'crit': make('triangle', 1500, 720, 0.14, 0.08); break;
+      // 处决：低频轰鸣 + 高频收束的三层合成，与破防 finish 区分
+      case 'execution':
+        make('sawtooth', 320, 42, 0.50, 0.28, 900);
+        make('sine', 72, 30, 0.62, 0.24);
+        make('triangle', 980, 120, 0.50, 0.14);
+        break;
       case 'heavy': make('sawtooth', 260, 55, 0.28, 0.22, 1100); break;
       case 'hit': make('square', 180, 48, 0.12, 0.18, 900); break;
       case 'parry': make('triangle', 1100, 420, 0.22, 0.20); break;

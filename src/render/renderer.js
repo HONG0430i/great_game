@@ -46,7 +46,15 @@ export class Renderer {
     const ty = target.y + Math.sin(target.angle || 0) * look;
     this.camera.x = lerp(this.camera.x, tx, Math.min(1, dt * 4.5));
     this.camera.y = lerp(this.camera.y, ty, Math.min(1, dt * 4.5));
-    this.camera.zoom = lerp(this.camera.zoom, zoom, Math.min(1, dt * 3));
+    // 镜头推近脉冲（处决/破防演出）：剩余时间线性衰减为推近强度
+    let pulse = 0;
+    if (combat.zoomPulse > 0) {
+      combat.zoomPulse = Math.max(0, combat.zoomPulse - dt);
+      pulse = 0.17 * (combat.zoomPulse / (combat.zoomPulseMax || 0.5));
+    }
+    const targetZoom = zoom * (1 + pulse);
+    const rate = pulse > 0 ? Math.min(1, dt * 9) : Math.min(1, dt * 3);
+    this.camera.zoom = lerp(this.camera.zoom, targetZoom, rate);
     const s = combat.shake;
     this.camera.shakeX = (Math.random() - 0.5) * s * 2;
     this.camera.shakeY = (Math.random() - 0.5) * s * 2;
