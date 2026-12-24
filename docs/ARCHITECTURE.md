@@ -73,4 +73,31 @@
 __NIGHTWATCH__.env.time = 0.9;        // 立即入夜
 __NIGHTWATCH__.player.coins += 500;   // 测试经济
 __NIGHTWATCH__.missions.index = 2;    // 跳到 Boss 委托
+__NIGHTWATCH__.os.toggle();            // 呼出 NEON-OS
+__NIGHTWATCH__.progression.mod;        // 查看当前全部属性修正
+__NIGHTWATCH__.worldstate.events;      // 当前动态事件
 ```
+
+## v0.2.0 新增模块与数据流
+
+```
+src/data/oscontent.js     内容表：修为脉络 / 商铺 / 阵营 / 图鉴 / 成就 / 事件模板 / OS 应用
+src/systems/progression.js  ProgressionSystem：技能树、经济、声望、成就、统计 → mod（稳定引用）
+src/systems/worldstate.js   WorldStateSystem：动态事件、区域控制度、传闻、日志
+src/systems/os.js           NeonOS：终端桌面、窗口、输入路由、8 个应用绘制
+src/render/postfx.js        PostFX：Bloom / 色差 / 色调分级 / 颗粒 / 扫描线 / 画质档
+src/render/renderer.js      增加倒影、体积光、幕墙立面、分层角色、车灯光锥、雨溅
+src/core/save.js           存档 v2，兼容 v1 迁移
+```
+
+关键链路：
+- `Game.update` 构造 `ctx` 时注入 `progression / worldstate / settings / game`；`combat` 从 `ctx.progression.mod` 读取伤害/暴击/符术/架势修正，`missions` 读取 `coinGain / expGain`，`vehicle` 读取 `vehicleSpeed / vehicleHp / ram`。
+- `Game` 在 `os.isOpen` 时**提前返回**，只跑 `os.update`，世界冻结；`scene` getter 返回 `'os'` 供自动化识别。
+- 击杀 → `missions.onKill` → `progression.onKill`（图鉴/统计/回血）+ `worldstate.onKill`（事件推进/控制度）；封印、香火、处决同理走各自 hook。
+- `ProgressionSystem.computeMod()` 原地 `Object.assign` 更新 `this.mod`，所有持有引用的实体自动同步，避免升级后失效。
+- 存档 v2 由 `saveGame` 从 `env / city / missions / progression / worldstate / settings` 汇总，`buildWorld(save)` 对称恢复。
+
+### 扩展点（给协作 AI）
+- 新增修为/商铺/图鉴/成就/事件：只改 `src/data/oscontent.js`，系统层无需改动。
+- 新增 OS 应用：在 `OS_APPS` 注册 + `drawWindow` 分发 + `drawXxx` 方法；用 `this.hit(...)` 登记交互热区，`nav:true` 可键盘导航。
+- 新增后期效果：在 `PostFX.apply` 加层，用 `settings` 开关与 `level` 档位控制降级。

@@ -114,10 +114,14 @@ export class MissionSystem {
   onKill(enemy, ctx) {
     this.kills++;
     if (this.bounty.active) this.bounty.progress++;
-    ctx.player.gainExp(enemy.cfg.exp);
-    ctx.player.coins += enemy.cfg.coins;
+    const mod = ctx.progression?.mod || {};
+    const coins = Math.round(enemy.cfg.coins * (mod.coinGain || 1));
+    ctx.player.gainExp(enemy.cfg.exp * (mod.expGain || 1));
+    ctx.player.coins += coins;
     ctx.player.renown += enemy.cfg.boss ? 30 : 2;
-    ctx.combat.floatText(enemy.x, enemy.y - 44, `+${enemy.cfg.coins} 灵币`, '#ffc86b', 12);
+    ctx.combat.floatText(enemy.x, enemy.y - 44, `+${coins} 灵币`, '#ffc86b', 12);
+    ctx.progression?.onKill(enemy, ctx);
+    ctx.worldstate?.onKill(enemy, ctx);
     this.checkCompletion(ctx);
   }
 
@@ -126,6 +130,9 @@ export class MissionSystem {
     ctx.player.heal(60);
     this.showBanner('香火已续', '生命与灵力已回复 · 此处可作为休整点', 2.8);
     this.say('「一炷香火，一寸人间。」', 4);
+    ctx.progression?.onShrine();
+    ctx.progression?.unlockCodex('shrine');
+    ctx.worldstate?.onShrine(ctx);
     this.checkCompletion(ctx);
   }
 
@@ -134,6 +141,9 @@ export class MissionSystem {
     ctx.player.coins += 80;
     ctx.player.gainExp(60);
     this.showBanner('裂隙已封', '妖气暂歇 · +80 灵币', 2.8);
+    ctx.progression?.onSeal();
+    ctx.progression?.unlockCodex('rift');
+    ctx.worldstate?.onSeal(ctx);
     this.checkCompletion(ctx);
   }
 
@@ -147,8 +157,9 @@ export class MissionSystem {
     if (done && this.index < CONTRACTS.length - 1) {
       this.completed.push(c.id);
       const r = c.reward;
-      ctx.player.coins += r.coins;
-      ctx.player.gainExp(r.exp);
+      const mod = ctx.progression?.mod || {};
+      ctx.player.coins += Math.round(r.coins * (mod.coinGain || 1));
+      ctx.player.gainExp(r.exp * (mod.expGain || 1));
       ctx.player.renown += r.renown;
       this.index++;
       this.kills = 0;

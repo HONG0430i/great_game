@@ -6,7 +6,7 @@ import { clamp, lerp, angleLerp, dist } from '../core/utils.js';
 const CAR_COLORS = ['#1f3a52', '#5c2538', '#243b34', '#4a3d24', '#2c2b48', '#3b3f4a'];
 
 export class Vehicle {
-  constructor(x, y, angle, rng = Math.random) {
+  constructor(x, y, angle, rng = Math.random, mod = null) {
     this.x = x;
     this.y = y;
     this.angle = angle;
@@ -14,8 +14,9 @@ export class Vehicle {
     this.w = 62;
     this.h = 32;
     this.radius = 26;
-    this.hp = BALANCE.vehicle.maxHp;
-    this.maxHp = BALANCE.vehicle.maxHp;
+    this.mod = mod;
+    this.maxHp = BALANCE.vehicle.maxHp + (mod?.vehicleHp || 0);
+    this.hp = this.maxHp;
     this.color = CAR_COLORS[Math.floor(rng() * CAR_COLORS.length)];
     this.occupied = false;
     this.hornCooldown = 0;
@@ -33,7 +34,7 @@ export class Vehicle {
       const throttle = (input.isDown('up') ? 1 : 0) - (input.isDown('down') ? 1 : 0);
       const steer = (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0);
       const boost = input.isDown('sprint');
-      const max = boost ? v.boostSpeed : v.maxSpeed;
+      const max = (boost ? v.boostSpeed : v.maxSpeed) * (player?.mod?.vehicleSpeed || 1);
 
       if (throttle > 0) this.speed += v.accel * dt;
       else if (throttle < 0) this.speed -= v.reverseAccel * dt;
@@ -75,7 +76,7 @@ export class Vehicle {
     for (const e of enemies) {
       if (e.dead) continue;
       if (dist(this.x, this.y, e.x, e.y) < this.radius + e.radius + 4) {
-        const dmg = Math.abs(this.speed) * 0.12;
+        const dmg = Math.abs(this.speed) * 0.12 * (this.mod?.ram || 1);
         if (e.damage(dmg, 14, this.x, this.y, audio, fx)) {
           const a = Math.atan2(e.y - this.y, e.x - this.x);
           e.vx += Math.cos(a) * 240;

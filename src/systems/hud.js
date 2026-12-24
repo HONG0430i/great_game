@@ -361,7 +361,7 @@ export class Hud {
     ctx.fillStyle = 'rgba(243,234,216,0.42)';
     ctx.font = '10px "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('WASD 移动 · Shift 疾跑 · Space 闪避 · J 轻击 · K 重击 · L 符术 · F 弹反 · Q 换符 · E 交互 · Esc 暂停', 28, h - 16);
+    ctx.fillText('WASD 移动 · Shift 疾跑 · Space 闪避 · J 轻击 · K 重击 · L 符术 · F 弹反 · Q 换符 · E 交互 · Tab NEON-OS 终端 · Esc 暂停', 28, h - 16);
     ctx.restore();
   }
 }

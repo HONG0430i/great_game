@@ -156,6 +156,7 @@ export class Player {
       this.maxQi += 6;
       this.hp = this.maxHp;
       this.qi = this.maxQi;
+      this._onLevelUp?.(this);
     }
   }
 

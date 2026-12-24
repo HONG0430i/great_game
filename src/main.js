@@ -16,6 +16,9 @@ import { Vehicle } from './entities/vehicle.js';
 import { Enemy } from './entities/enemies.js';
 import { CombatSystem } from './systems/combat.js';
 import { MissionSystem } from './systems/missions.js';
+import { ProgressionSystem } from './systems/progression.js';
+import { WorldStateSystem } from './systems/worldstate.js';
+import { NeonOS } from './systems/os.js';
 import { Hud } from './systems/hud.js';
 import { Renderer } from './render/renderer.js';
 
@@ -26,7 +29,16 @@ class Game {
     this.input = new Input(this.canvas);
     this.audio = new AudioEngine();
     this.mode = 'title';
-    this.version = '0.1.0';
+    this.version = '0.2.0';
+    this.settings = {
+      bloom: true, chroma: true, reflections: true, grain: true,
+      scanlines: false, shadows: true, quality: 'high',
+    };
+    this._lastSaveOk = false;
+    this.progression = new ProgressionSystem();
+    this.worldstate = new WorldStateSystem();
+    this.os = new NeonOS(this);
+    this.renderer.settings = this.settings;
     this.fps = 60;
     this.lastTime = 0;
     this.saveTimer = 0;
@@ -60,6 +72,19 @@ class Game {
     this.city = new City(WORLD.seed);
     this.env = new Environment();
     if (save?.time !== undefined) this.env.time = save.time;
+
+    // 系统层：新游戏重置 / 读档恢复
+    this.progression = new ProgressionSystem();
+    this.worldstate = new WorldStateSystem();
+    if (save) {
+      this.progression.restore(save.progression);
+      this.worldstate.restore(save.worldstate);
+      if (save.settings) Object.assign(this.settings, save.settings);
+    }
+    this.renderer.settings = this.settings;
+    this.os.app = 'map';
+    this.os.sel = 0;
+
     this.player = new Player(save?.player?.x ?? this.city.spawn.x, save?.player?.y ?? this.city.spawn.y);
     if (save) {
       Object.assign(this.player, {
@@ -67,24 +92,35 @@ class Game {
         exp: save.player.exp, coins: save.player.coins,
         renown: save.player.renown, talismanIndex: save.player.talismanIndex,
       });
-      for (const s of this.city.shrines) {
-        if (save.shrines?.includes(s.id)) s.lit = true;
-      }
     }
+    this.player._levelHpBonus = (this.player.level - 1) * 12;
+    this.player._levelQiBonus = (this.player.level - 1) * 6;
+    this.player.mod = this.progression.mod;
+    this.player._onLevelUp = () => this.progression.onLevelUp(this.player);
+    this.progression.applyTo(this.player);
+    if (save) {
+      this.player.hp = clamp(save.player.hp, 0, this.player.maxHp);
+      this.player.qi = clamp(save.player.qi, 0, this.player.maxQi);
+      for (const s of this.city.shrines) if (save.shrines?.includes(s.id)) s.lit = true;
+      for (const r of this.city.rifts) if (save.sealedRifts?.includes(r.id)) r.sealed = true;
+    }
+
     this.combat = new CombatSystem();
     this.missions = new MissionSystem();
     if (save) {
       this.missions.index = save.missionIndex ?? 0;
       this.missions.completed = save.completed ?? [];
+      this.missions.bossDefeated = !!save.bossDefeated;
+      if (save.bounty) this.missions.bounty = { ...save.bounty };
     }
     this.hud = new Hud(this.canvas);
     this.enemies = [];
     this.missiles = [];
-    this.heat = 0;
-    this.bossSpawned = false;
+    this.heat = save?.heat ?? 0;
+    this.bossSpawned = !!this.missions.bossDefeated;
     this.spawnTimer = 2;
 
-    this.vehicles = this.city.carSpawns.map((s) => new Vehicle(s.x, s.y, s.angle));
+    this.vehicles = this.city.carSpawns.map((s) => new Vehicle(s.x, s.y, s.angle, Math.random, this.progression.mod));
     this.npcs = this.city.npcSpawns.map((s, i) => ({
       x: s.x, y: s.y, angle: (i * 1.7) % 6.28, phase: i,
       color: ['#a8b6c8', '#c9b49a', '#98b5b0', '#b9a8c8'][i % 4],
@@ -107,7 +143,7 @@ class Game {
     d.btnHelp.addEventListener('click', () => d.help.classList.toggle('hidden'));
     d.btnResume.addEventListener('click', () => this.setMode('playing'));
     d.btnSave.addEventListener('click', () => {
-      const ok = saveGame(this);
+      const ok = this.saveNow();
       this.hud.notify(ok ? '已保存巡夜档案' : '存档失败', ok ? 'info' : 'warn');
     });
     d.btnMute.addEventListener('click', () => {
@@ -115,7 +151,7 @@ class Game {
       d.btnMute.textContent = this.audio.muted ? '开启声音' : '静音';
     });
     d.btnTitle.addEventListener('click', () => {
-      saveGame(this);
+      this.saveNow();
       this.setMode('title');
       if (hasSave()) d.btnContinue.style.display = 'inline-flex';
     });
@@ -138,7 +174,20 @@ class Game {
     this.dom.pause.classList.toggle('hidden', mode !== 'paused');
     this.dom.death.classList.toggle('hidden', mode !== 'dead');
     this.canvas.style.cursor = mode === 'playing' ? 'crosshair' : 'default';
-    if (mode === 'paused' || mode === 'title') saveGame(this);
+    if (mode === 'paused' || mode === 'title') this.saveNow();
+  }
+
+  saveNow() {
+    this._lastSaveOk = saveGame(this);
+    return this._lastSaveOk;
+  }
+
+  setQuality(q) {
+    if (!['low', 'medium', 'high', 'ultra'].includes(q)) return;
+    this.settings.quality = q;
+    this.renderer.settings = this.settings;
+    this.renderer.postfx.resize();
+    this.hud.notify(`画质 · ${q.toUpperCase()}`, 'info');
   }
 
   respawn() {
@@ -160,7 +209,12 @@ class Game {
 
   onEnemyKilled(enemy) {
     this.missions.onKill(enemy, this);
+    const before = this.heat;
     this.heat = clamp(this.heat + BALANCE.heat.gainPerKill * (enemy.cfg.boss ? 3 : 1), 0, 100);
+    if (before < BALANCE.heat.threshold && this.heat >= BALANCE.heat.threshold) {
+      this.hud.notify('镇邪司已注意到你 · 通缉升级', 'danger');
+      this.progression.log('通缉升级：镇邪司关注', 'bad');
+    }
     if (enemy.cfg.boss) {
       this.missions.bossDefeated = true;
       this.missions.checkCompletion(this);
@@ -199,7 +253,9 @@ class Game {
     this.spawnTimer = night > 0.5 ? 3.2 : 9;
 
     const alive = this.enemies.filter((e) => !e.dead).length;
-    const cap = Math.floor(5 + night * 12 + (this.heat > BALANCE.heat.threshold ? 4 : 0));
+    // 区域控制度直接影响妖祟密度：守得越稳，夜里越安静
+    const control = this.worldstate.controlAt(this.player.x, this.player.y);
+    const cap = Math.floor((5 + night * 12 + (this.heat > BALANCE.heat.threshold ? 4 : 0)) * (1.35 - control * 0.7));
     if (alive >= cap) return;
 
     const activeRifts = this.city.rifts.filter((r) => r.active && !r.boss);
@@ -255,6 +311,8 @@ class Game {
       player: this.player, city: this.city, env: this.env,
       enemies: this.enemies, vehicles: this.vehicles, npcs: this.npcs,
       combat: this.combat, missions: this.missions, input: this.input,
+      progression: this.progression, worldstate: this.worldstate,
+      settings: this.settings, game: this,
       audio: this.audio, fx: this.combat, missiles: this.combat.missiles,
       hitstop: (t) => this.combat.addHitstop(t),
       shake: (v) => this.combat.addShake(v),
@@ -262,6 +320,18 @@ class Game {
       spawnEnemy: (type, x, y) => this.spawnEnemy(type, x, y),
       onKill: (e) => this.onEnemyKilled(e),
     };
+
+    // NEON-OS 终端态：Tab 呼出/关闭，打开时世界冻结
+    if (this.input.justPressed('os')) {
+      this.os.toggle();
+      this.input.endFrame();
+      return;
+    }
+    if (this.os.isOpen) {
+      this.os.update(dt, this.input, this);
+      this.input.endFrame();
+      return;
+    }
 
     if (this.input.justPressed('pause')) {
       this.setMode(this.mode === 'playing' ? 'paused' : 'playing');
@@ -271,6 +341,8 @@ class Game {
     if (this.mode !== 'playing') return;
 
     this.env.update(dt);
+    this.progression.tick(dt, this);
+    this.worldstate.tick(dt, this);
     this.heat = Math.max(0, this.heat - BALANCE.heat.decayPerSec * dt);
     this.updateSpawning(dt);
     this.handleVehicleInteraction();
@@ -337,14 +409,14 @@ class Game {
       this.player.inVehicle ? 0.82 : 1.0);
 
     this.saveTimer += dt;
-    if (this.saveTimer > 25) { this.saveTimer = 0; saveGame(this); }
+    if (this.saveTimer > 25) { this.saveTimer = 0; this.saveNow(); }
 
     if (this.player.hp <= 0) {
       this.setMode('dead');
     }
   }
 
-  get scene() { return this.mode; }
+  get scene() { return this.os.isOpen ? 'os' : this.mode; }
   get entities() { return this.enemies.length + this.vehicles.length + this.npcs.length; }
 
   loop(t) {
@@ -358,11 +430,14 @@ class Game {
       this.renderer.camera.x = this.city.spawn.x + Math.sin(t * 0.00018) * 180;
       this.renderer.camera.y = this.city.spawn.y + Math.cos(t * 0.00014) * 120;
       this.renderer.camera.zoom = 0.9;
+      if (this.input.justPressed('os')) this.os.toggle();
+      else if (this.os.isOpen) this.os.update(dt, this.input, this);
     } else {
       this.update(dt);
     }
     this.renderer.render(this);
     if (this.mode === 'playing') this.hud.render(this);
+    this.os.render(this.renderer.ctx, this);
     this.input.endFrame();
     requestAnimationFrame((next) => this.loop(next));
   }

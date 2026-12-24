@@ -17,6 +17,7 @@ export class CombatSystem {
     this.talismanCooldown = 0;
     this.onKill = null;
     this.onNotify = null;
+    this.mod = null; // ProgressionSystem.mod 的稳定引用
   }
 
   addHitstop(t) { this.hitstop = Math.max(this.hitstop, t); }
@@ -84,12 +85,15 @@ export class CombatSystem {
   castTalisman(player, audio) {
     if (!player.canAct() || this.talismanCooldown > 0) return false;
     const t = TALISMANS[player.talismanIndex];
+    const mod = this.mod || {};
+    const power = mod.talismanPower || 1;
+    const postureMul = mod.postureDamage || 1;
     if (player.qi < t.cost) {
       this.onNotify?.('灵力不足', 'warn');
       return false;
     }
     player.qi -= t.cost;
-    this.talismanCooldown = t.cooldown;
+    this.talismanCooldown = t.cooldown * (mod.talismanCooldown || 1);
     audio?.sfx(t.id);
     this.addShake(5);
 
@@ -102,8 +106,8 @@ export class CombatSystem {
         vx: Math.cos(a) * 480,
         vy: Math.sin(a) * 480,
         r: 14,
-        damage: t.damage,
-        posture: t.posture,
+        damage: t.damage * power,
+        posture: t.posture * postureMul,
         life: 0.55,
         color: t.color,
         friendly: true,
@@ -117,7 +121,7 @@ export class CombatSystem {
         if (e.dead) continue;
         const d = dist(player.x, player.y, e.x, e.y);
         if (d > t.radius + e.radius) continue;
-        const res = e.damage(t.damage, t.posture, player.x, player.y, audio, this);
+        const res = e.damage(t.damage * power, t.posture * postureMul, player.x, player.y, audio, this);
         if (t.id === 'thunder') {
           e.paralyzed = 1.2;
           const a = Math.atan2(e.y - player.y, e.x - player.x);
@@ -150,6 +154,7 @@ export class CombatSystem {
   update(dt, ctx) {
     const { player, enemies, city, audio, input } = ctx;
     this.enemies = enemies;
+    this.mod = ctx.progression?.mod || null;
     this.talismanCooldown = Math.max(0, this.talismanCooldown - dt);
     this.comboTimer = Math.max(0, this.comboTimer - dt);
     if (this.comboTimer === 0) this.combo = 0;
@@ -203,15 +208,20 @@ export class CombatSystem {
           const a = Math.atan2(e.y - player.y, e.x - player.x);
           if (angleDiff(player.angle, a) > atk.spec.arc / 2) continue;
           atk.hitSet.add(e.id);
-          const res = e.damage(atk.spec.damage, atk.spec.posture, player.x, player.y, audio, this);
-          const knock = atk.spec.knock;
+          const mod = this.mod || {};
+          const crit = Math.random() < (mod.critChance || 0);
+          const dmg = atk.spec.damage * (mod.damage || 1) * (crit ? 1.7 : 1);
+          const res = e.damage(dmg, atk.spec.posture * (mod.postureDamage || 1), player.x, player.y, audio, this);
+          const knock = atk.spec.knock * (crit ? 1.35 : 1);
           e.vx += Math.cos(a) * knock;
           e.vy += Math.sin(a) * knock;
           this.combo++;
           this.comboTimer = 2.0;
+          ctx.progression?.onCombo(this.combo);
           player.qi = clamp(player.qi + 4, 0, player.maxQi);
-          this.floatText(e.x, e.y - 24, String(Math.round(atk.spec.damage)),
-            atk.kind === 'heavy' ? '#ffc86b' : '#f3ead8', atk.kind === 'heavy' ? 17 : 14);
+          this.floatText(e.x, e.y - 24, crit ? `暴击 ${Math.round(dmg)}` : String(Math.round(dmg)),
+            crit ? '#ffc86b' : atk.kind === 'heavy' ? '#ffc86b' : '#f3ead8', crit ? 18 : atk.kind === 'heavy' ? 17 : 14);
+          if (crit) this.spawn('spark', e.x, e.y, 8, '#ffc86b');
           this.handleHitResult(res, e, audio);
         }
       }
@@ -230,6 +240,8 @@ export class CombatSystem {
         this.addShake(12);
         this.spawn('burst', target.x, target.y, 28, '#ffc86b');
         this.floatText(target.x, target.y - 34, '处决 · 灵息归元', '#ffc86b', 17);
+        ctx.progression?.onExecute();
+        ctx.worldstate?.onExecute(ctx);
         audio?.sfx('finish');
       }
     }

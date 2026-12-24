@@ -15,6 +15,7 @@ export const ACTIONS = {
   switchTalisman: ['KeyQ'],
   horn: ['KeyH'],
   map: ['KeyM'],
+  os: ['Tab'],
   pause: ['Escape'],
   confirm: ['Enter'],
 };
@@ -28,7 +29,7 @@ export class Input {
     this.enabled = true;
 
     this._onKeyDown = (e) => {
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault();
       }
       if (!this.down.has(e.code)) this.pressed.add(e.code);

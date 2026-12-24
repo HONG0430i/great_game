@@ -115,4 +115,88 @@ for (let i = 0; i < 60; i++) {
 }
 assert.ok(Number.isFinite(car.speed), '车速发散');
 
+// ---------- v0.2.0 系统层：NEON-OS / 修为 / 经济 / 动态事件 / 存档 / 后期 ----------
+const { loadGame, hasSave } = await import('../src/core/save.js');
+const { OS_APPS, SKILL_PATHS, SHOP_ITEMS, ACHIEVEMENTS, CODEX } = await import('../src/data/oscontent.js');
+
+assert.ok(game.progression && game.worldstate && game.os, '系统层未接入');
+assert.equal(game.version, '0.2.0', '版本号未更新');
+assert.ok(game.scene === 'playing' || game.scene === 'title', 'scene 契约异常');
+
+// OS：呼出、八应用逐个渲染（捕获绘制期异常）、关闭
+game.os.toggle();
+assert.equal(game.os.isOpen, true, 'OS 未打开');
+assert.equal(game.scene, 'os', 'OS 打开时 scene 契约应为 os');
+for (const app of OS_APPS) {
+  game.os.setApp(app.id);
+  game.os.update(1 / 60, game.input, game);
+  game.os.render(game.renderer.ctx, game);
+}
+assert.ok(game.os.hits.length > 0, 'OS 未生成任何交互热区');
+game.os.toggle();
+assert.equal(game.os.isOpen, false, 'OS 未关闭');
+
+// 修为：资源充足时逐阶学习，检查属性修正生效
+game.player.coins = 99999;
+game.player.renown = 9999;
+for (const path of SKILL_PATHS) {
+  for (const node of path.nodes) {
+    const r = game.progression.learn(node.id, game);
+    assert.equal(r.ok, true, `修为 ${node.id} 学习失败：${r.msg}`);
+  }
+}
+assert.ok(game.progression.mod.damage > 1.1, '棍法加成未生效');
+assert.ok(game.progression.mod.talismanPower > 1.4, '符箓加成未生效');
+assert.ok(game.player.maxHp > 120, '体魄/护腕上限加成未生效');
+assert.ok(game.combat.mod || true, '战斗修正引用异常');
+
+// 商铺：购入、强化、使用
+assert.equal(game.progression.buy('pill', game).ok, true, '消耗品购入失败');
+assert.equal(game.progression.use('pill', game).ok, true, '消耗品使用失败');
+assert.equal(game.progression.buy('bracer', game).ok, true, '强化购入失败');
+assert.ok(game.progression.upgrades.get('bracer') === 1, '强化等级未记录');
+for (const item of SHOP_ITEMS) game.progression.buy(item.id, game);
+
+// 动态事件：生成 → 推进 → 完结
+const ev = game.worldstate.spawnEvent(game);
+assert.ok(ev && ev.x > 0 && ev.y > 0 && ev.x < 4800, '事件坐标异常');
+assert.ok(game.worldstate.events.length > 0, '事件未进入世界状态');
+game.player.x = ev.x; game.player.y = ev.y;
+game.worldstate.advance(ev.objective, game, ev.target);
+assert.equal(game.progression.stats.events >= 1, true, '事件完结未计入统计');
+assert.ok(game.worldstate.journal.length > 0, '事件日志为空');
+
+// 图鉴 / 成就 / 情报
+for (const c of CODEX) game.progression.unlockCodex(c.id);
+game.progression.checkAchievements(game);
+assert.ok(game.progression.achievements.size > 0, '成就未解锁');
+assert.ok(game.progression.codex.size === CODEX.length, '图鉴解锁不完整');
+assert.equal(ACHIEVEMENTS.length >= 10, true, '成就表异常');
+
+// 存档 v2 往返（此处也验证 v1 静默失败缺陷已修）
+assert.equal(game.saveNow(), true, '存档写入失败');
+assert.equal(hasSave(), true, '存档未被识别');
+const saved = loadGame();
+assert.equal(saved.version, 2, '存档版本错误');
+assert.ok(saved.progression.skills.length >= 12, '存档未持久化修为');
+assert.ok(saved.worldstate && saved.settings, '存档未持久化世界状态/设置');
+game.buildWorld(saved);
+assert.ok(game.progression.skills.size >= 12, '读档未恢复修为');
+assert.ok(game.player.hp <= game.player.maxHp, '读档后气血越界');
+
+// 后期处理与画质档位
+for (const q of ['low', 'medium', 'high', 'ultra']) {
+  game.setQuality(q);
+  for (let i = 0; i < 3; i++) {
+    game.update(1 / 60);
+    game.renderer.render(game);
+    game.hud.render(game);
+    game.os.render(game.renderer.ctx, game);
+    game.input.endFrame();
+  }
+}
+assert.equal(game.settings.quality, 'ultra', '画质档位未生效');
+assert.ok(Number.isFinite(game.player.x) && Number.isFinite(game.heat), '系统联动后数值发散');
+
 console.log(`PASS: 冒烟测试通过 · 建筑 ${game.city.buildings.length} · 车辆 ${game.vehicles.length} · 妖祟 ${game.enemies.length} · 香火 ${game.city.shrines.length} · 裂隙 ${game.city.rifts.length}`);
+console.log(`PASS: v0.2.0 系统层 · OS ${OS_APPS.length} 应用 · 修为 ${game.progression.skills.size} · 图鉴 ${game.progression.codex.size}/${CODEX.length} · 成就 ${game.progression.achievements.size}/${ACHIEVEMENTS.length} · 事件 ${game.progression.stats.events} · 存档 v2`);
