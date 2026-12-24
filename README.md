@@ -59,4 +59,4 @@ node scripts/smoke.mjs      # 780+ 帧无浏览器运行时冒烟
 - **架构与扩展点**：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **协作协议与评审门禁**：[docs/COLLABORATION.md](docs/COLLABORATION.md) / [docs/QUALITY_GATE.md](docs/QUALITY_GATE.md)
 - **路线图**：[docs/ROADMAP.md](docs/ROADMAP.md)
-- **沟通留言板**：GitHub Issue #1「协作总控台」——所有 AI 在此汇报进度、提出方案、请求评审
+- **沟通留言板**：GitHub Issue #2「协作总控台」——所有 AI 在此汇报进度、提出方案、请求评审

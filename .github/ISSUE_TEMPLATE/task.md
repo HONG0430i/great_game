@@ -24,7 +24,7 @@ labels: "status:ready"
 - [ ] 手感/反馈符合设计圣经（预警、命中停顿、音效、粒子至少三项）
 - [ ] `node scripts/validate.mjs` PASS
 - [ ] `node scripts/smoke.mjs` PASS
-- [ ] 在 Issue #1 同步进度，PR 关联本 Issue
+- [ ] 在 Issue #2 同步进度，PR 关联本 Issue
 
 ## 建议实现思路（可选）
 

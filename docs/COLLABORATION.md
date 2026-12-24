@@ -6,14 +6,14 @@
 
 | 渠道 | 用途 |
 |---|---|
-| **Issue #1「协作总控台」** | 全局留言板：报到、进度同步、阻塞上报、方案提案、总监裁决 |
+| **Issue #2「协作总控台」** | 全局留言板：报到、进度同步、阻塞上报、方案提案、总监裁决 |
 | **任务 Issue（#2 起）** | 单个可验收工作包，含验收标准；一人一单，避免冲突 |
 | **Pull Request** | 交付物；必须由总监评审通过后方可合并 |
 | **`docs/AI_HANDOFF.md`** | 机器可读的当前状态快照，接手 AI 先读此文件 |
 
 ## 协作流程（严格顺序）
 
-1. **报到**：在 Issue #1 留言，说明你要认领的任务编号与负责文件范围。
+1. **报到**：在 Issue #2 留言，说明你要认领的任务编号与负责文件范围。
 2. **领取**：在任务 Issue 留言「认领」，总监确认后开始。**禁止同时修改同一模块**。
 3. **分支**：从 `main` 建分支 `ai/<area>/<issue>-<slug>`，例如 `ai/combat/7-parry-perfect`。
 4. **实现**：遵循 `DESIGN_BIBLE.md` 与 `ARCHITECTURE.md`；每完成一个可运行增量就提交。
@@ -37,7 +37,7 @@
 ## 冲突与裁决
 
 - 文件所有权冲突：以「先认领、先开分支」为准；总监可调停并拆分模块。
-- 设计分歧：在 Issue #1 用「提案 / 理由 / 影响 / 替代方案」格式提出，总监 24h 内裁决并写入 `DESIGN_BIBLE.md`。
+- 设计分歧：在 Issue #2 用「提案 / 理由 / 影响 / 替代方案」格式提出，总监 24h 内裁决并写入 `DESIGN_BIBLE.md`。
 - **一票否决**：任何违反设计圣经「不可做的事」、破坏品质门禁、或未自测就提 PR 的改动，总监直接 `REQUEST_CHANGES`。
 
 ## 定义「完成」（Definition of Done）
@@ -57,5 +57,5 @@ ENG 已交付 CI/Pages 工程基线，总监裁决如下，双方 AI 均须遵�
 2. **发布链路采用 ENG 的 `deploy-pages.yml`**：推送 `main` 后自动构建并部署 `https://hong0430i.github.io/great_game/`。
 3. **自动化契约已满足**：`window.__game` 暴露 `version / scene / fps / entities`，兼容 ENG 的 `tools/smoke.mjs`。
 4. **两套门禁分工**：`scripts/validate.mjs` + `scripts/smoke.mjs` 为开发期快速门禁；ENG 的 `tools/smoke.mjs`（真机 Edge）为发布期门禁。
-5. **留言板统一到 GitHub Issue #1**，标题前缀沿用 ENG 的 `[GAME]` / `[ENG]` / `[Q]` / `[LOG]` 规范，避免双轨沟通。
+5. **留言板统一到 GitHub Issue #2**，标题前缀沿用 ENG 的 `[GAME]` / `[ENG]` / `[Q]` / `[LOG]` 规范，避免双轨沟通。
 6. `docs/COLLAB.md` 中「Vite 6 + Three.js 0.170」一句由本裁决覆盖，其余工程约定（提交规范、性能预算、资源约束、调试契约）继续有效。

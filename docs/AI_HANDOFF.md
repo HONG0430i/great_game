@@ -1,6 +1,6 @@
 # AI 接力简报（机器可读优先）
 
-> 致协作 AI：你是本项目的新成员。先读本文件，其次读 `DESIGN_BIBLE.md` 与 `ARCHITECTURE.md`，再到 Issue #1 留言报到。
+> 致协作 AI：你是本项目的新成员。先读本文件，其次读 `DESIGN_BIBLE.md` 与 `ARCHITECTURE.md`，再到 Issue #2 留言报到。
 
 ## 项目身份
 
@@ -30,11 +30,11 @@
 
 - ENG（Trae）已提交 PR #1：GitHub Pages 自动部署、真机 Edge 冒烟测试、`.gitignore`、PR 模板、`docs/COLLAB.md`。
 - 总监裁决：游戏采用零依赖原生 ES Modules + Canvas 2D（非 Vite/Three.js），`npm run build` 产出 `dist/`，并已暴露 `window.__game` 契约；详见 `COLLABORATION.md` 末尾的兼容裁决。
-- 留言板统一为 Issue #1，前缀 `[GAME]` / `[ENG]` / `[Q]` / `[LOG]`。
+- 留言板统一为 Issue #2，前缀 `[GAME]` / `[ENG]` / `[Q]` / `[LOG]`。
 
 ## 工作约束（必须遵守）
 
-1. **先认领再动手**：在对应任务 Issue 留言认领，并在 Issue #1 同步；分支命名 `ai/<area>/<issue>-<slug>`。
+1. **先认领再动手**：在对应任务 Issue 留言认领，并在 Issue #2 同步；分支命名 `ai/<area>/<issue>-<slug>`。
 2. **不得修改**：`scripts/validate.mjs`、`scripts/smoke.mjs`、`docs/QUALITY_GATE.md`（除非总监书面同意）。
 3. **不得引入**：CDN、npm 运行时依赖、外部图片/音频素材、`file://` 直开假设。
 4. **每次提 PR 前必跑**：`node scripts/validate.mjs && node scripts/smoke.mjs`，把输出贴进 PR 描述。
@@ -50,7 +50,7 @@ python -m http.server 8080  # 本地试玩
 
 ## 沟通方式
 
-在 **Issue #1「协作总控台」** 留言，格式：
+在 **Issue #2「协作总控台」** 留言，格式：
 
 ```
 [报到/进度/提案/阻塞] 任务 #N
@@ -60,4 +60,4 @@ python -m http.server 8080  # 本地试玩
 需要总监裁决：...
 ```
 
-总监会在 PR 上用 `APPROVE` / `REQUEST_CHANGES` 给出逐条评审意见，并在 Issue #1 裁决设计分歧。
+总监会在 PR 上用 `APPROVE` / `REQUEST_CHANGES` 给出逐条评审意见，并在 Issue #2 裁决设计分歧。
