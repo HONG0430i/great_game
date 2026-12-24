@@ -18,7 +18,29 @@ export class PostFX {
     this.chroma = document.createElement('canvas');
     this.chromaCtx = this.chroma.getContext('2d');
     this.grain = this.makeGrain();
+    this.autoLevel = 4;   // 自适应画质：4=全量，0=安全模式（跳过全部重量级后期）
+    this._lastTick = 0;
+    this._highTime = 0;
     this.resize();
+  }
+
+  /** 依据实测帧率自动降级，保护无头/软件渲染与低配设备 */
+  adapt(state) {
+    const tick = state.env?.tick ?? 0;
+    const dt = clamp(tick - this._lastTick, 0, 0.1);
+    this._lastTick = tick;
+    const fps = state.fps || 60;
+    if (fps < 32) {
+      this.autoLevel = 0;
+      this._highTime = 0;
+    } else if (fps > 55) {
+      this._highTime += dt;
+      // 连续 8 秒高帧才恢复，避免在软件渲染环境反复震荡
+      if (this._highTime > 8) this.autoLevel = 4;
+    } else {
+      this._highTime = 0;
+    }
+    return this.autoLevel;
   }
 
   makeGrain() {
@@ -58,8 +80,8 @@ export class PostFX {
     const s = state.settings || {};
     const r = this.r;
     const w = r.width, h = r.height, dpr = r.dpr;
-    const lvl = this.level;
-    if (lvl === 0) return;
+    const lvl = Math.min(this.level, this.adapt(state));
+    if (lvl <= 0) return;
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

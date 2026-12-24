@@ -147,7 +147,7 @@ export class Renderer {
 
   /** 湿沥青上的霓虹倒影：把附近光源沿地面拉出带波纹扰动的竖向光带 */
   drawReflections(ctx, city, cx, cy, viewR, amb, env) {
-    if (this.settings?.reflections === false) return;
+    if (this.settings?.reflections === false || this.postfx.autoLevel <= 0) return;
     const wet = env.rainIntensity * 0.75 + amb.night * 0.45;
     if (wet < 0.15) return;
     const lights = city.getNearbyLights(cx, cy, viewR);
@@ -179,7 +179,7 @@ export class Renderer {
 
   /** 体积光柱：广场、结界与霓虹巨构上方的锥形辉光 */
   drawVolumetrics(ctx, city, state, amb, env) {
-    if (this.settings?.quality === 'low') return;
+    if (this.settings?.quality === 'low' || this.postfx.autoLevel <= 0) return;
     const strength = 0.035 + amb.night * 0.075;
     if (strength < 0.04) return;
     const cx = this.camera.x, cy = this.camera.y;
