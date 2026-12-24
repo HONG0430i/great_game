@@ -64,6 +64,21 @@ export const BALANCE = {
     hitstop: 0.055,
     finisherDamage: 120,
     comboTimeout: 1.15,
+    /** 处决演出：冻结 → 慢动作 → 镜头推近，全部按真实时间计时 */
+    execution: {
+      hitstop: 0.14,       // 硬直冻结（秒，真实 dt 递减）
+      slowmo: 0.34,        // 冻结结束后的慢动作时长（秒）
+      slowmoScale: 0.22,   // 慢动作期间世界 dt 缩放
+      zoomPulse: 0.55,     // 镜头推近脉冲时长（秒）
+      zoomAmount: 0.17,    // 推近强度（camera.zoom 的额外倍率）
+      shake: 12,
+      audioDuck: 0.45,     // 处决音之后压制低权重音效的窗口（秒）
+    },
+    /** 破防演出：短促反馈 */
+    stagger: {
+      hitstop: 0.09,
+      zoomPulse: 0.30,
+    },
   },
   vehicle: {
     accel: 300,

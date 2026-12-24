@@ -175,6 +175,8 @@ class Game {
     this.dom.death.classList.toggle('hidden', mode !== 'dead');
     this.canvas.style.cursor = mode === 'playing' ? 'crosshair' : 'default';
     if (mode === 'paused' || mode === 'title') this.saveNow();
+    // 离开游戏态时清空演出计时，避免暂停/死亡后恢复仍残留慢动作或镜头推近
+    if (mode !== 'playing') this.combat?.clearPresentation();
   }
 
   saveNow() {
@@ -328,6 +330,7 @@ class Game {
       return;
     }
     if (this.os.isOpen) {
+      this.combat.clearPresentation();
       this.os.update(dt, this.input, this);
       this.input.endFrame();
       return;
@@ -338,27 +341,34 @@ class Game {
       this.input.endFrame();
       return;
     }
-    if (this.mode !== 'playing') return;
-
-    // 处决慢动作（combat.slowmo 标记）：真实 dt 递减计时，世界 dt 缩放至 22%，
-    // 渲染与输入仍全速，保证演出期间不破坏输入响应（Issue #3）
-    if (this.combat.slowmo > 0) {
-      this.combat.slowmo = Math.max(0, this.combat.slowmo - dt);
-      dt *= 0.22;
+    if (this.mode !== 'playing') {
+      // 暂停 / 死亡 / 标题：清空演出状态，避免恢复后残留慢动作与镜头推近
+      this.combat.clearPresentation();
+      return;
     }
 
-    this.env.update(dt);
-    this.progression.tick(dt, this);
-    this.worldstate.tick(dt, this);
-    this.heat = Math.max(0, this.heat - BALANCE.heat.decayPerSec * dt);
-    this.updateSpawning(dt);
+    // 命中停顿：用真实 dt 递减（不被慢动作缩放），冻结帧仍渲染与接收输入（Issue #3）
+    const frozen = this.combat.hitstop > 0;
+    if (frozen) this.combat.hitstop = Math.max(0, this.combat.hitstop - dt);
+
+    // 处决慢动作：只在未冻结的帧递减，保证慢动作窗口内世界确实在推进
+    let worldDt = dt;
+    if (!frozen && this.combat.slowmo > 0) {
+      this.combat.slowmo = Math.max(0, this.combat.slowmo - dt);
+      worldDt = dt * BALANCE.combat.execution.slowmoScale;
+    }
+    // 镜头推近脉冲按真实时间推进（模型层计时，渲染层只读比例）
+    this.combat.tickPresentation(dt);
+
+    this.env.update(worldDt);
+    this.progression.tick(worldDt, this);
+    this.worldstate.tick(worldDt, this);
+    this.heat = Math.max(0, this.heat - BALANCE.heat.decayPerSec * worldDt);
+    this.updateSpawning(worldDt);
     this.handleVehicleInteraction();
 
     // 命中停顿：短暂冻结世界，保留镜头与 HUD 更新
-    const frozen = this.combat.hitstop > 0;
-    if (frozen) {
-      this.combat.hitstop = Math.max(0, this.combat.hitstop - dt);
-    } else {
+    if (!frozen) {
       const aimWorld = this.renderer.screenToWorld(
         this.input.mouse.x / (window.devicePixelRatio || 1),
         this.input.mouse.y / (window.devicePixelRatio || 1)
@@ -366,25 +376,25 @@ class Game {
       const aimAngle = this.input.mouse.down ? Math.atan2(aimWorld.y - this.player.y, aimWorld.x - this.player.x) : null;
 
       if (this.player.inVehicle) {
-        this.player.inVehicle.update(dt, this.input, this.city, this.player);
+        this.player.inVehicle.update(worldDt, this.input, this.city, this.player);
         if (this.input.justPressed('horn') && this.player.inVehicle.hornCooldown <= 0) {
           this.player.inVehicle.hornCooldown = 0.6;
           this.audio.sfx('horn');
         }
-        this.player.stamina = clamp(this.player.stamina + 25 * dt, 0, this.player.maxStamina);
-        this.player.qi = clamp(this.player.qi + 8 * dt, 0, this.player.maxQi);
+        this.player.stamina = clamp(this.player.stamina + 25 * worldDt, 0, this.player.maxStamina);
+        this.player.qi = clamp(this.player.qi + 8 * worldDt, 0, this.player.maxQi);
       } else {
-        this.player.update(dt, this.input, this.city, aimAngle);
+        this.player.update(worldDt, this.input, this.city, aimAngle);
       }
 
       for (const v of this.vehicles) {
-        if (v !== this.player.inVehicle) v.update(dt, null, this.city, null);
+        if (v !== this.player.inVehicle) v.update(worldDt, null, this.city, null);
         v.ramEnemies(this.enemies, this.audio, this.combat);
       }
 
-      this.combat.update(dt, ctx);
+      this.combat.update(worldDt, ctx);
       for (const e of this.enemies) {
-        e.update(dt, {
+        e.update(worldDt, {
           ...ctx,
           player: this.player,
           onKill: this.onEnemyKilled,
@@ -392,13 +402,13 @@ class Game {
       }
       this.enemies = this.enemies.filter((e) => !e.dead || e.deathTimer > 0);
 
-      this.missions.update(dt, ctx);
-      this.hud.update(dt);
+      this.missions.update(worldDt, ctx);
+      this.hud.update(worldDt);
 
       // 行人缓慢巡街
       for (const n of this.npcs) {
-        const nx = n.x + Math.cos(n.angle) * 22 * dt;
-        const ny = n.y + Math.sin(n.angle) * 22 * dt;
+        const nx = n.x + Math.cos(n.angle) * 22 * worldDt;
+        const ny = n.y + Math.sin(n.angle) * 22 * worldDt;
         const col = this.city.collideCircle(nx, ny, 10);
         if (col.hit) n.angle += 1.8;
         else { n.x = nx; n.y = ny; }
@@ -412,6 +422,7 @@ class Game {
       intensity,
     });
 
+    // 镜头按真实 dt 跟随，慢动作期间推近脉冲不拖尾
     this.renderer.updateCamera(dt, this.player.inVehicle || this.player, this.combat,
       this.player.inVehicle ? 0.82 : 1.0);
 

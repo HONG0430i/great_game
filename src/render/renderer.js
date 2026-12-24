@@ -3,7 +3,7 @@
  * 分层：地面 → 道路/积水 → 建筑投影 → 深度排序实体(建筑/车/人/妖) → 特效 → 夜色与光源 → 雨雾 → 暗角
  */
 
-import { WORLD, PALETTE } from '../data/config.js';
+import { WORLD, PALETTE, BALANCE } from '../data/config.js';
 import { clamp, lerp, rgba, mixHex, dist } from '../core/utils.js';
 import { PostFX } from './postfx.js';
 
@@ -46,12 +46,9 @@ export class Renderer {
     const ty = target.y + Math.sin(target.angle || 0) * look;
     this.camera.x = lerp(this.camera.x, tx, Math.min(1, dt * 4.5));
     this.camera.y = lerp(this.camera.y, ty, Math.min(1, dt * 4.5));
-    // 镜头推近脉冲（处决/破防演出）：剩余时间线性衰减为推近强度
-    let pulse = 0;
-    if (combat.zoomPulse > 0) {
-      combat.zoomPulse = Math.max(0, combat.zoomPulse - dt);
-      pulse = 0.17 * (combat.zoomPulse / (combat.zoomPulseMax || 0.5));
-    }
+    // 镜头推近脉冲（处决/破防演出）：计时在 CombatSystem 内按真实时间推进，
+    // 渲染层只读取比例，不写模型状态（QUALITY_GATE §C）
+    const pulse = BALANCE.combat.execution.zoomAmount * combat.zoomPulseRatio;
     const targetZoom = zoom * (1 + pulse);
     const rate = pulse > 0 ? Math.min(1, dt * 9) : Math.min(1, dt * 3);
     this.camera.zoom = lerp(this.camera.zoom, targetZoom, rate);
