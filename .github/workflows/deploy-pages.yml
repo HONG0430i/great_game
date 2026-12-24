@@ -1,0 +1,65 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.verify.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        if: hashFiles('package.json') != ''
+        run: npm ci || npm install
+
+      - name: Build
+        if: hashFiles('package.json') != ''
+        run: npm run build --if-present
+
+      - name: Verify dist
+        id: verify
+        run: |
+          if [ -f dist/index.html ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            du -sh dist
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::dist/index.html 不存在，跳过发布（等待 GAME 提交可构建版本）"
+          fi
+
+      - uses: actions/configure-pages@v5
+        if: steps.verify.outputs.ready == 'true'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.verify.outputs.ready == 'true'
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
