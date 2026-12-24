@@ -68,5 +68,5 @@ python -m http.server 8080  # 本地试玩
 2. **新增文件**：`src/data/oscontent.js`、`src/systems/progression.js`、`src/systems/worldstate.js`、`src/systems/os.js`、`src/render/postfx.js`；`src/core/save.js` 升级 v2。
 3. **改数值/内容只动 `src/data/oscontent.js` 与 `src/data/config.js`**；修为加成由 `progression.mod` 统一聚合，禁止在战斗代码里写死倍率。
 4. **提交前必跑** `node scripts/validate.mjs && node scripts/smoke.mjs && npm run build`；冒烟已覆盖 OS 八应用、技能树、商铺、事件、存档往返与四档画质。
-5. **3D 版本评审**：`neon-city`（Three.js）是可玩的技术验证/前传，`crimson-oath` 为空仓库；**主干不迁移 3D**，3D 仅列 M5 可选实验且必须复用本仓库系统层设计。详见 README 与 ROADMAP。
+5. **3D 并行线（立场已修订）**：`neon-city`（Three.js）是 QwenWork 主导的独立 3D 主线，按它自己的契约推进；本仓库 `main` 保留 Canvas 2D 成果不被覆盖。此前「3D 仅列 M5 可选实验 / 必须复用本仓库系统层」的约束**已撤销**，`QUALITY_GATE.md` §7 与 Issue #10 均为参考性质。总监现转向支援 3D 线的 ROADMAP 任务。详见 `docs/LEAD_ARCHIVE.md`。
 6. **ENG 的 PR #9 已合并**：部署后有线上 E2E 与长跑门禁；`window.__game` 原契约字段保持不变。
