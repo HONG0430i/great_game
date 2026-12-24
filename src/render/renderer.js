@@ -346,6 +346,9 @@ export class Renderer {
     const lift = Math.min(b.height * 0.42, 52);
     const ox = 6, oy = -lift;
     const rx = b.x + ox, ry = b.y + oy;
+    // 细节分级：软件渲染/低画质下自动退到骨架层，保证帧率不塌
+    const detail = (this.settings?.quality === 'low' || this.postfx.autoLevel <= 0)
+      ? 0 : this.settings?.quality === 'medium' ? 1 : 2;
 
     // 柔和投影（夜间随霓虹偏移）
     ctx.fillStyle = `rgba(2,4,10,${0.32 + amb.night * 0.22})`;
@@ -377,18 +380,20 @@ export class Renderer {
     ctx.fill();
 
     // 立面横向楼层分隔（随高度加密）
-    ctx.strokeStyle = rgba('#9db4d8', 0.045 + amb.night * 0.025);
-    ctx.lineWidth = 1;
-    const floors = Math.max(2, Math.min(7, Math.floor(b.height / 20)));
-    for (let f = 1; f <= floors; f++) {
-      const yy = b.y + b.h + (oy / (floors + 1)) * f;
-      ctx.beginPath(); ctx.moveTo(b.x, yy); ctx.lineTo(rx + b.w, yy); ctx.stroke();
-    }
-    // 东立面的竖向窗带
-    ctx.strokeStyle = rgba('#9db4d8', 0.04);
-    for (let f = 1; f < floors; f++) {
-      const xx = b.x + b.w + (ox / (floors + 1)) * f;
-      ctx.beginPath(); ctx.moveTo(xx, ry); ctx.lineTo(xx, ry + b.h); ctx.stroke();
+    if (detail >= 1) {
+      ctx.strokeStyle = rgba('#9db4d8', 0.045 + amb.night * 0.025);
+      ctx.lineWidth = 1;
+      const floors = Math.max(2, Math.min(7, Math.floor(b.height / 20)));
+      for (let f = 1; f <= floors; f++) {
+        const yy = b.y + b.h + (oy / (floors + 1)) * f;
+        ctx.beginPath(); ctx.moveTo(b.x, yy); ctx.lineTo(rx + b.w, yy); ctx.stroke();
+      }
+      // 东立面的竖向窗带
+      ctx.strokeStyle = rgba('#9db4d8', 0.04);
+      for (let f = 1; f < floors; f++) {
+        const xx = b.x + b.w + (ox / (floors + 1)) * f;
+        ctx.beginPath(); ctx.moveTo(xx, ry); ctx.lineTo(xx, ry + b.h); ctx.stroke();
+      }
     }
 
     // 屋顶主体与玻璃幕墙
@@ -396,55 +401,61 @@ export class Renderer {
     ctx.fillRect(rx, ry, b.w, b.h);
     ctx.fillStyle = b.roof;
     ctx.fillRect(rx + 4, ry + 4, b.w - 8, b.h - 8);
-    // 幕墙分格：竖向龙骨 + 横向横梁
-    ctx.strokeStyle = rgba('#9db4d8', 0.075 + amb.night * 0.03);
-    ctx.lineWidth = 1;
-    const pane = 30;
-    ctx.beginPath();
-    for (let x = rx + 4 + pane; x < rx + b.w - 4; x += pane) { ctx.moveTo(x, ry + 4); ctx.lineTo(x, ry + b.h - 4); }
-    for (let y = ry + 4 + pane; y < ry + b.h - 4; y += pane) { ctx.moveTo(rx + 4, y); ctx.lineTo(rx + b.w - 4, y); }
-    ctx.stroke();
-    // 天台边沿高光（顶/左受光）
-    ctx.strokeStyle = rgba('#c8dcff', 0.14 + amb.night * 0.08);
-    ctx.beginPath();
-    ctx.moveTo(rx + 1, ry + b.h - 1); ctx.lineTo(rx + 1, ry + 1); ctx.lineTo(rx + b.w - 1, ry + 1);
-    ctx.stroke();
-    ctx.strokeStyle = rgba('#c8dcff', 0.055);
-    ctx.beginPath();
-    ctx.moveTo(rx + b.w - 1, ry + 1); ctx.lineTo(rx + b.w - 1, ry + b.h - 1); ctx.lineTo(rx + 1, ry + b.h - 1);
-    ctx.stroke();
-    ctx.strokeRect(rx + 4.5, ry + 4.5, b.w - 9, b.h - 9);
+    if (detail >= 1) {
+      // 幕墙分格：竖向龙骨 + 横向横梁
+      ctx.strokeStyle = rgba('#9db4d8', 0.075 + amb.night * 0.03);
+      ctx.lineWidth = 1;
+      const pane = 30;
+      ctx.beginPath();
+      for (let x = rx + 4 + pane; x < rx + b.w - 4; x += pane) { ctx.moveTo(x, ry + 4); ctx.lineTo(x, ry + b.h - 4); }
+      for (let y = ry + 4 + pane; y < ry + b.h - 4; y += pane) { ctx.moveTo(rx + 4, y); ctx.lineTo(rx + b.w - 4, y); }
+      ctx.stroke();
+      // 天台边沿高光（顶/左受光）
+      ctx.strokeStyle = rgba('#c8dcff', 0.14 + amb.night * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(rx + 1, ry + b.h - 1); ctx.lineTo(rx + 1, ry + 1); ctx.lineTo(rx + b.w - 1, ry + 1);
+      ctx.stroke();
+      ctx.strokeStyle = rgba('#c8dcff', 0.055);
+      ctx.beginPath();
+      ctx.moveTo(rx + b.w - 1, ry + 1); ctx.lineTo(rx + b.w - 1, ry + b.h - 1); ctx.lineTo(rx + 1, ry + b.h - 1);
+      ctx.stroke();
+      ctx.strokeRect(rx + 4.5, ry + 4.5, b.w - 9, b.h - 9);
+    }
 
     // 屋顶设备 / 天台纹样（带细小阴影与通风口）
-    const eq = ((b.seed % 3) + 1);
-    for (let i = 0; i < eq; i++) {
-      const ew = 14 + (b.seed + i * 17) % 22;
-      const eh = 12 + (b.seed + i * 31) % 18;
-      const ex = rx + 12 + i * 36, ey = ry + 12 + ((b.seed >> i) % 24);
-      ctx.fillStyle = 'rgba(2,4,9,0.35)';
-      ctx.fillRect(ex + 2, ey + 2, ew, eh);
-      ctx.fillStyle = 'rgba(120,145,180,0.13)';
-      ctx.fillRect(ex, ey, ew, eh);
-      ctx.strokeStyle = rgba('#9db4d8', 0.09);
-      ctx.strokeRect(ex + 0.5, ey + 0.5, ew - 1, eh - 1);
+    if (detail >= 2) {
+      const eq = ((b.seed % 3) + 1);
+      for (let i = 0; i < eq; i++) {
+        const ew = 14 + (b.seed + i * 17) % 22;
+        const eh = 12 + (b.seed + i * 31) % 18;
+        const ex = rx + 12 + i * 36, ey = ry + 12 + ((b.seed >> i) % 24);
+        ctx.fillStyle = 'rgba(2,4,9,0.35)';
+        ctx.fillRect(ex + 2, ey + 2, ew, eh);
+        ctx.fillStyle = 'rgba(120,145,180,0.13)';
+        ctx.fillRect(ex, ey, ew, eh);
+        ctx.strokeStyle = rgba('#9db4d8', 0.09);
+        ctx.strokeRect(ex + 0.5, ey + 0.5, ew - 1, eh - 1);
+      }
     }
 
     // 亮窗：窗框 + 内发光 + 偶发闪烁
     for (const w of b.windows) {
       const flick = 0.9 + 0.1 * Math.sin(env.tick * 0.7 + w.phase);
       const glow = (0.35 + 0.45 * amb.night) * flick;
-      ctx.fillStyle = rgba('#040810', 0.8);
-      ctx.fillRect(rx + w.x - 1, ry + w.y - 1, w.w + 2, w.h + 2);
+      if (detail >= 1) {
+        ctx.fillStyle = rgba('#040810', 0.8);
+        ctx.fillRect(rx + w.x - 1, ry + w.y - 1, w.w + 2, w.h + 2);
+      }
       ctx.fillStyle = w.warm ? rgba('#ffcf8a', glow) : rgba('#71e6ff', glow * 0.8);
       ctx.fillRect(rx + w.x, ry + w.y, w.w, w.h);
-      if (amb.night > 0.4 && w.w > 7) {
+      if (detail >= 2 && amb.night > 0.4 && w.w > 7) {
         ctx.fillStyle = w.warm ? rgba('#fff0c8', glow * 0.5) : rgba('#d4f6ff', glow * 0.45);
         ctx.fillRect(rx + w.x + 1, ry + w.y + 1, 2, 2);
       }
     }
 
     // 檐口灯带：霓虹建筑沿屋顶边缘发光
-    if (b.neon) {
+    if (b.neon && detail >= 1) {
       const a = 0.2 + amb.neonStrength * 0.55;
       ctx.save();
       ctx.strokeStyle = rgba(b.neonColor, a);
@@ -468,12 +479,14 @@ export class Renderer {
       if (b.signSide === 'left') { sx = rx + 8; sy = ry + b.h / 2 - sh / 2; sw = Math.min(b.w - 16, b.sign.length * 13 + 14); }
       if (b.signSide === 'right') { sx = rx + b.w - sw - 8; sy = ry + b.h / 2 - sh / 2; }
       // 支架
-      ctx.strokeStyle = rgba('#8ea6c8', 0.3);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(sx + 6, sy - 4); ctx.lineTo(sx + 6, sy);
-      ctx.moveTo(sx + sw - 6, sy - 4); ctx.lineTo(sx + sw - 6, sy);
-      ctx.stroke();
+      if (detail >= 2) {
+        ctx.strokeStyle = rgba('#8ea6c8', 0.3);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx + 6, sy - 4); ctx.lineTo(sx + 6, sy);
+        ctx.moveTo(sx + sw - 6, sy - 4); ctx.lineTo(sx + sw - 6, sy);
+        ctx.stroke();
+      }
       ctx.shadowColor = b.neonColor;
       ctx.shadowBlur = 18 * amb.neonStrength;
       ctx.fillStyle = rgba('#060b16', 0.82);
@@ -481,9 +494,11 @@ export class Renderer {
       ctx.strokeStyle = rgba(b.neonColor, alpha);
       ctx.lineWidth = 2;
       ctx.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2);
-      ctx.lineWidth = 0.8;
-      ctx.strokeStyle = rgba(b.neonColor, alpha * 0.45);
-      ctx.strokeRect(sx + 4, sy + 4, sw - 8, sh - 8);
+      if (detail >= 2) {
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = rgba(b.neonColor, alpha * 0.45);
+        ctx.strokeRect(sx + 4, sy + 4, sw - 8, sh - 8);
+      }
       ctx.fillStyle = rgba(b.neonColor, alpha);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
