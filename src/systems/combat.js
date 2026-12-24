@@ -12,6 +12,9 @@ export class CombatSystem {
     this.rings = [];
     this.hitstop = 0;
     this.shake = 0;
+    this.slowmo = 0;      // 处决慢动作标记（秒，由 main 读取缩放世界 dt）
+    this.zoomPulse = 0;   // 镜头推近脉冲剩余时间（秒，由本类按真实时间递减）
+    this.zoomPulseMax = BALANCE.combat.execution.zoomPulse;
     this.combo = 0;
     this.comboTimer = 0;
     this.talismanCooldown = 0;
@@ -22,6 +25,26 @@ export class CombatSystem {
 
   addHitstop(t) { this.hitstop = Math.max(this.hitstop, t); }
   addShake(v) { this.shake = Math.max(this.shake, v); }
+  addSlowmo(t) { this.slowmo = Math.max(this.slowmo, t); }
+  addZoomPulse(t) { if (t > this.zoomPulse) { this.zoomPulse = t; this.zoomPulseMax = t; } }
+
+  /** 演出计时推进（真实 dt，不受 hitstop / 慢动作缩放影响）：由 main 每帧调用一次 */
+  tickPresentation(realDt) {
+    this.zoomPulse = Math.max(0, this.zoomPulse - realDt);
+  }
+
+  /** 暂停 / 死亡 / 切换到标题与终端时清空演出状态，避免恢复后残留 */
+  clearPresentation() {
+    this.hitstop = 0;
+    this.slowmo = 0;
+    this.zoomPulse = 0;
+  }
+
+  /** 镜头推近强度比例 0..1（渲染层只读，不写模型状态） */
+  get zoomPulseRatio() {
+    if (this.zoomPulse <= 0) return 0;
+    return this.zoomPulse / (this.zoomPulseMax || BALANCE.combat.execution.zoomPulse);
+  }
 
   spawn(kind, x, y, count = 10, color = '#ffc86b') {
     if (kind === 'ring') {
@@ -69,7 +92,7 @@ export class CombatSystem {
       timer: spec.windup,
       hitSet: new Set(),
     };
-    audio?.sfx(kind === 'heavy' ? 'heavy' : 'slash');
+    audio?.sfx(kind === 'heavy' ? 'heavy' : `slash${step + 1}`);
     return true;
   }
 
@@ -140,10 +163,14 @@ export class CombatSystem {
 
   handleHitResult(res, enemy, audio) {
     if (res === 'dead' || res === 'stagger') {
-      this.addHitstop(0.09);
+      const show = BALANCE.combat.stagger;
+      this.addHitstop(show.hitstop);
       this.addShake(9);
       this.floatText(enemy.x, enemy.y - 30, res === 'dead' ? '伏诛' : '破防！', '#ffc86b', 16);
-      if (res === 'stagger') audio?.sfx('finish');
+      if (res === 'stagger') {
+        audio?.sfx('finish');
+        this.addZoomPulse(show.zoomPulse);  // 破防：短促镜头推近
+      }
       if (this.onKill && res === 'dead') this.onKill(enemy);
     } else if (res) {
       this.addHitstop(BALANCE.combat.hitstop);
@@ -221,7 +248,10 @@ export class CombatSystem {
           player.qi = clamp(player.qi + 4, 0, player.maxQi);
           this.floatText(e.x, e.y - 24, crit ? `暴击 ${Math.round(dmg)}` : String(Math.round(dmg)),
             crit ? '#ffc86b' : atk.kind === 'heavy' ? '#ffc86b' : '#f3ead8', crit ? 18 : atk.kind === 'heavy' ? 17 : 14);
-          if (crit) this.spawn('spark', e.x, e.y, 8, '#ffc86b');
+          if (crit) {
+            this.spawn('spark', e.x, e.y, 8, '#ffc86b');
+            audio?.sfx('crit');
+          }
           this.handleHitResult(res, e, audio);
         }
       }
@@ -232,17 +262,24 @@ export class CombatSystem {
       const target = enemies.find((e) => !e.dead && e.state === 'stagger' &&
         dist(player.x, player.y, e.x, e.y) < 72);
       if (target) {
+        const show = BALANCE.combat.execution;
+        // 处决音先发，音频引擎随即打开短 duck 窗口，压掉同帧的击杀/奖励 pickup
+        audio?.sfx('execution');
         target.hp = 0;
         target.die({ audio, fx: this, onKill: this.onKill });
         player.heal(18);
         player.qi = clamp(player.qi + 30, 0, player.maxQi);
-        this.addHitstop(0.12);
-        this.addShake(12);
+        // 处决演出：先硬直冻结，再短暂慢动作，镜头持续推近
+        this.addHitstop(show.hitstop);
+        this.addSlowmo(show.slowmo);
+        this.addZoomPulse(show.zoomPulse);
+        this.addShake(show.shake);
+        this.spawn('ring', target.x, target.y, 130, '#ffc86b');
         this.spawn('burst', target.x, target.y, 28, '#ffc86b');
+        this.spawn('ember', target.x, target.y, 10, '#ff6b3d');
         this.floatText(target.x, target.y - 34, '处决 · 灵息归元', '#ffc86b', 17);
         ctx.progression?.onExecute();
         ctx.worldstate?.onExecute(ctx);
-        audio?.sfx('finish');
       }
     }
 

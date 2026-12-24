@@ -5,7 +5,12 @@
  * 所有声音在首次用户交互后激活，符合浏览器自动播放策略。
  */
 
+import { BALANCE } from '../data/config.js';
+
 const PENTATONIC = [146.83, 164.81, 196.00, 220.00, 246.94, 293.66, 329.63, 392.00];
+
+/** 演出期间可让位的低权重提示音（避免与处决音同帧叠加互相掩蔽） */
+const DUCKABLE = new Set(['pickup', 'ui']);
 
 export class AudioEngine {
   constructor() {
@@ -17,6 +22,7 @@ export class AudioEngine {
     this.started = false;
     this.nextNote = 0;
     this.musicIntensity = 0;
+    this._duckUntil = 0;  // 处决等强音效后的 duck 截止时间（AudioContext 时间轴）
   }
 
   init() {
@@ -113,6 +119,8 @@ export class AudioEngine {
   sfx(type) {
     if (!this.started || this.muted) return;
     const t = this.ctx.currentTime;
+    // duck 窗口内的低权重提示音直接让位，避免与处决音同帧叠加
+    if (DUCKABLE.has(type) && t < this._duckUntil) return;
     const make = (wave, f0, f1, dur, vol, filterFreq) => {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
@@ -133,7 +141,23 @@ export class AudioEngine {
     };
 
     switch (type) {
+      // 三段轻击：音高/亮度逐段递进，第三段叠加高频泛音
       case 'slash': make('sawtooth', 620, 140, 0.13, 0.14, 2400); break;
+      case 'slash1': make('sawtooth', 540, 160, 0.12, 0.13, 2200); break;
+      case 'slash2': make('sawtooth', 680, 190, 0.13, 0.14, 2600); break;
+      case 'slash3':
+        make('sawtooth', 820, 230, 0.15, 0.16, 3200);
+        make('triangle', 1240, 480, 0.10, 0.05);
+        break;
+      case 'crit': make('triangle', 1500, 720, 0.14, 0.08); break;
+      // 处决：低频轰鸣 + 高频收束的三层合成，与破防 finish 区分
+      case 'execution':
+        make('sawtooth', 320, 42, 0.50, 0.28, 900);
+        make('sine', 72, 30, 0.62, 0.24);
+        make('triangle', 980, 120, 0.50, 0.14);
+        // 处决音独占：在其尾音内压制击杀/奖励 pickup 与 UI 提示
+        this._duckUntil = t + BALANCE.combat.execution.audioDuck;
+        break;
       case 'heavy': make('sawtooth', 260, 55, 0.28, 0.22, 1100); break;
       case 'hit': make('square', 180, 48, 0.12, 0.18, 900); break;
       case 'parry': make('triangle', 1100, 420, 0.22, 0.20); break;
