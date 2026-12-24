@@ -24,8 +24,10 @@ html, body {
 
 .title-screen {
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(56,232,255,0.10) 0%, rgba(7,11,20,0.72) 55%, rgba(4,7,14,0.94) 100%),
-    linear-gradient(180deg, rgba(6,10,20,0.75), rgba(4,6,12,0.9));
+    radial-gradient(ellipse at 50% 42%, rgba(56,232,255,0.08) 0%, rgba(7,11,20,0.42) 55%, rgba(4,7,14,0.88) 100%),
+    linear-gradient(180deg, rgba(6,10,20,0.34), rgba(4,6,12,0.72)),
+    url("../assets/brand/cover.jpg") center 32% / cover no-repeat,
+    #070b14;
   backdrop-filter: blur(2px);
 }
 .scanlines {
