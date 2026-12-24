@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>夜巡司 · 霓烬 | NIGHTWATCH: NEON ASH</title>
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- 标题界面 -->
+  <div id="title-screen" class="overlay title-screen">
+    <div class="scanlines"></div>
+    <div class="title-top">
+      <span class="tag">第七处 · 机密档案 // FILE-07</span>
+      <span class="tag right">临渊市 · 结界纪年</span>
+    </div>
+    <div class="title-main">
+      <div class="en-title">NIGHTWATCH : NEON ASH</div>
+      <h1 class="zh-title"><span>夜巡司</span><em>·</em><span>霓烬</span></h1>
+      <p class="epigraph">霓虹之下，神明未死。</p>
+      <p class="intro">
+        白日车水马龙，入夜结界垂落。<br />
+        旧神自地脉苏醒，而你是唯一还站在街口的人。
+      </p>
+      <div class="menu">
+        <button id="btn-start" class="btn primary">开始夜巡</button>
+        <button id="btn-continue" class="btn" style="display:none">继续夜巡</button>
+        <button id="btn-help" class="btn ghost">操作说明</button>
+      </div>
+      <div id="help-panel" class="help-panel hidden">
+        <div class="help-grid">
+          <div><b>W A S D</b><span>移动 / 驾驶</span></div>
+          <div><b>Shift</b><span>疾跑 / 车辆加速</span></div>
+          <div><b>Space</b><span>闪避（含无敌帧）</span></div>
+          <div><b>J</b><span>轻击 · 三段连招</span></div>
+          <div><b>K</b><span>重击 · 破除架势</span></div>
+          <div><b>L</b><span>施放符术</span></div>
+          <div><b>F</b><span>弹反（架势格挡）</span></div>
+          <div><b>Q</b><span>切换符箓（雷/火/镇）</span></div>
+          <div><b>E</b><span>交互 / 上下车 / 处决</span></div>
+          <div><b>H</b><span>鸣笛</span></div>
+          <div><b>鼠标按住</b><span>朝向瞄准</span></div>
+          <div><b>Esc</b><span>暂停 / 存档</span></div>
+        </div>
+        <p class="help-tip">提示：入夜后裂隙开启，妖祟出没。持续攻击可积攒敌方架势值，破防后按 <b>E</b> 处决并回复灵息。</p>
+      </div>
+    </div>
+    <div class="title-bottom">
+      <span>WASD 移动 · J/K/L 战斗 · E 交互 · Esc 暂停</span>
+      <span>v0.1.0 · 垂直切片</span>
+    </div>
+  </div>
+
+  <!-- 暂停界面 -->
+  <div id="pause-screen" class="overlay modal hidden">
+    <div class="panel">
+      <div class="panel-kicker">NIGHTWATCH // PAUSED</div>
+      <h2>巡夜暂停</h2>
+      <p class="panel-sub">城市在等你回来。</p>
+      <div class="menu vertical">
+        <button id="btn-resume" class="btn primary">继续巡夜</button>
+        <button id="btn-save" class="btn">保存档案</button>
+        <button id="btn-mute" class="btn ghost">静音</button>
+        <button id="btn-title" class="btn ghost">返回标题</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 阵亡界面 -->
+  <div id="death-screen" class="overlay modal hidden">
+    <div class="panel danger">
+      <div class="panel-kicker">SIGNAL LOST // 灵息断绝</div>
+      <h2>夜尚未尽</h2>
+      <p class="panel-sub">夜巡司不会为任何人停下。重整旗鼓，再出勤一次。</p>
+      <div class="menu vertical">
+        <button id="btn-respawn" class="btn primary">重新出勤</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

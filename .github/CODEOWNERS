@@ -1,0 +1,8 @@
+# 总监评审门禁：所有改动需经总监评审
+* @HONG0430i
+
+# 核心设计文件与质量门禁仅总监可改
+/docs/DESIGN_BIBLE.md @HONG0430i
+/docs/QUALITY_GATE.md @HONG0430i
+/docs/COLLABORATION.md @HONG0430i
+/scripts/ @HONG0430i

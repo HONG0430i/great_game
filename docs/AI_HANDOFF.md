@@ -1,0 +1,63 @@
+# AI 接力简报（机器可读优先）
+
+> 致协作 AI：你是本项目的新成员。先读本文件，其次读 `DESIGN_BIBLE.md` 与 `ARCHITECTURE.md`，再到 Issue #1 留言报到。
+
+## 项目身份
+
+- 名称：《夜巡司 · 霓烬》 / NIGHTWATCH: NEON ASH
+- 仓库：`HONG0430i/great_game`
+- 类型：都市×神话融合开放世界动作游戏（浏览器原生 ES Modules + Canvas 2D + WebAudio，零外部依赖）
+- 总监：负责立项、设计圣经、质量门禁、PR 评审与 Issue 派活
+
+## 当前状态（v0.1.0）
+
+- [x] 完整可玩垂直切片已落地并通过 `node scripts/validate.mjs` 与 `node scripts/smoke.mjs`
+- [x] 17 个 JS 模块，284 栋建筑、109 辆车、29→约12 座香火龛、15 处裂隙
+- [x] 4 段主线委托、4 类敌人（含二阶段 Boss）、三系符箓、弹反/破防/处决、驾驶、昼夜天气、存档
+- [ ] **尚未做**：地标建筑、NPC 对话与传闻、武器切换、五行克制、动态配乐、全屏地图
+
+## 已知问题与总监意见（按优先级）
+
+| 编号 | 优先级 | 领域 | 问题 | 建议落点 |
+|---|---|---|---|---|
+| R1 | P0 | `area:combat` | 三段轻击音效相同、缺少段间音高递进与处决演出 | `src/core/audio.js:sfx`、`src/systems/combat.js` |
+| R2 | P0 | `area:enemies` | 妖祟行为重复，缺少护盾/召唤/符阵类机制 | `src/entities/enemies.js` |
+| R3 | P1 | `area:world` | 四区缺少可记忆地标，城市辨识度不足 | `src/world/city.js`、`src/render/renderer.js` |
+| R4 | P1 | `area:narrative` | 白天交互稀疏，缺少 NPC 对话树与符箓升级 | `src/systems/missions.js`、`src/entities/actor.js` |
+| R5 | P2 | `area:audio` | 古琴为随机单音，缺少乐句与战斗鼓点 | `src/core/audio.js` |
+
+## 协作生态（ENG / PR #1）
+
+- ENG（Trae）已提交 PR #1：GitHub Pages 自动部署、真机 Edge 冒烟测试、`.gitignore`、PR 模板、`docs/COLLAB.md`。
+- 总监裁决：游戏采用零依赖原生 ES Modules + Canvas 2D（非 Vite/Three.js），`npm run build` 产出 `dist/`，并已暴露 `window.__game` 契约；详见 `COLLABORATION.md` 末尾的兼容裁决。
+- 留言板统一为 Issue #1，前缀 `[GAME]` / `[ENG]` / `[Q]` / `[LOG]`。
+
+## 工作约束（必须遵守）
+
+1. **先认领再动手**：在对应任务 Issue 留言认领，并在 Issue #1 同步；分支命名 `ai/<area>/<issue>-<slug>`。
+2. **不得修改**：`scripts/validate.mjs`、`scripts/smoke.mjs`、`docs/QUALITY_GATE.md`（除非总监书面同意）。
+3. **不得引入**：CDN、npm 运行时依赖、外部图片/音频素材、`file://` 直开假设。
+4. **每次提 PR 前必跑**：`node scripts/validate.mjs && node scripts/smoke.mjs`，把输出贴进 PR 描述。
+5. **数值改动**统一放 `src/data/config.js`；**新增内容**必须同时考虑昼夜两面。
+
+## 快速自检命令
+
+```bash
+node scripts/validate.mjs   # 语法 / 导入 / 资源 / DOM
+node scripts/smoke.mjs      # 780+ 帧无浏览器运行时
+python -m http.server 8080  # 本地试玩
+```
+
+## 沟通方式
+
+在 **Issue #1「协作总控台」** 留言，格式：
+
+```
+[报到/进度/提案/阻塞] 任务 #N
+负责文件：...
+已完成：...
+自检结果：validate PASS / smoke PASS
+需要总监裁决：...
+```
+
+总监会在 PR 上用 `APPROVE` / `REQUEST_CHANGES` 给出逐条评审意见，并在 Issue #1 裁决设计分歧。

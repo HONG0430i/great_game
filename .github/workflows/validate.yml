@@ -1,0 +1,19 @@
+name: Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 静态校验
+        run: node scripts/validate.mjs
+      - name: 运行时冒烟
+        run: node scripts/smoke.mjs

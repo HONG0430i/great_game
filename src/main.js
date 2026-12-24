@@ -1,0 +1,376 @@
+/**
+ * 《夜巡司 · 霓烬》主入口
+ * 状态机：title -> playing <-> paused -> dead
+ * 固定上限 dt 的游戏循环，含昼夜刷怪、驾驶交互、自动存档与调试接口。
+ */
+
+import { WORLD, BALANCE, LORE } from './data/config.js';
+import { Input } from './core/input.js';
+import { AudioEngine } from './core/audio.js';
+import { saveGame, loadGame, hasSave } from './core/save.js';
+import { clamp, dist, rand } from './core/utils.js';
+import { City } from './world/city.js';
+import { Environment } from './world/environment.js';
+import { Player } from './entities/actor.js';
+import { Vehicle } from './entities/vehicle.js';
+import { Enemy } from './entities/enemies.js';
+import { CombatSystem } from './systems/combat.js';
+import { MissionSystem } from './systems/missions.js';
+import { Hud } from './systems/hud.js';
+import { Renderer } from './render/renderer.js';
+
+class Game {
+  constructor() {
+    this.canvas = document.getElementById('game');
+    this.renderer = new Renderer(this.canvas);
+    this.input = new Input(this.canvas);
+    this.audio = new AudioEngine();
+    this.mode = 'title';
+    this.version = '0.1.0';
+    this.fps = 60;
+    this.lastTime = 0;
+    this.saveTimer = 0;
+    this.spawnTimer = 0;
+    this.heat = 0;
+    this.bossSpawned = false;
+    this.enemies = [];
+    this.missiles = [];
+
+    this.dom = {
+      title: document.getElementById('title-screen'),
+      pause: document.getElementById('pause-screen'),
+      death: document.getElementById('death-screen'),
+      btnStart: document.getElementById('btn-start'),
+      btnContinue: document.getElementById('btn-continue'),
+      btnHelp: document.getElementById('btn-help'),
+      help: document.getElementById('help-panel'),
+      btnResume: document.getElementById('btn-resume'),
+      btnSave: document.getElementById('btn-save'),
+      btnMute: document.getElementById('btn-mute'),
+      btnTitle: document.getElementById('btn-title'),
+      btnRespawn: document.getElementById('btn-respawn'),
+    };
+
+    this.buildWorld();
+    this.bindUI();
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  buildWorld(save = null) {
+    this.city = new City(WORLD.seed);
+    this.env = new Environment();
+    if (save?.time !== undefined) this.env.time = save.time;
+    this.player = new Player(save?.player?.x ?? this.city.spawn.x, save?.player?.y ?? this.city.spawn.y);
+    if (save) {
+      Object.assign(this.player, {
+        hp: save.player.hp, qi: save.player.qi, level: save.player.level,
+        exp: save.player.exp, coins: save.player.coins,
+        renown: save.player.renown, talismanIndex: save.player.talismanIndex,
+      });
+      for (const s of this.city.shrines) {
+        if (save.shrines?.includes(s.id)) s.lit = true;
+      }
+    }
+    this.combat = new CombatSystem();
+    this.missions = new MissionSystem();
+    if (save) {
+      this.missions.index = save.missionIndex ?? 0;
+      this.missions.completed = save.completed ?? [];
+    }
+    this.hud = new Hud(this.canvas);
+    this.enemies = [];
+    this.missiles = [];
+    this.heat = 0;
+    this.bossSpawned = false;
+    this.spawnTimer = 2;
+
+    this.vehicles = this.city.carSpawns.map((s) => new Vehicle(s.x, s.y, s.angle));
+    this.npcs = this.city.npcSpawns.map((s, i) => ({
+      x: s.x, y: s.y, angle: (i * 1.7) % 6.28, phase: i,
+      color: ['#a8b6c8', '#c9b49a', '#98b5b0', '#b9a8c8'][i % 4],
+    }));
+
+    this.combat.onKill = (enemy) => this.onEnemyKilled(enemy);
+    this.combat.onNotify = (msg, tone) => this.hud.notify(msg, tone);
+
+    this.renderer.camera.x = this.player.x;
+    this.renderer.camera.y = this.player.y;
+  }
+
+  bindUI() {
+    const d = this.dom;
+    if (hasSave()) {
+      d.btnContinue.style.display = 'inline-flex';
+    }
+    d.btnStart.addEventListener('click', () => this.start(false));
+    d.btnContinue.addEventListener('click', () => this.start(true));
+    d.btnHelp.addEventListener('click', () => d.help.classList.toggle('hidden'));
+    d.btnResume.addEventListener('click', () => this.setMode('playing'));
+    d.btnSave.addEventListener('click', () => {
+      const ok = saveGame(this);
+      this.hud.notify(ok ? '已保存巡夜档案' : '存档失败', ok ? 'info' : 'warn');
+    });
+    d.btnMute.addEventListener('click', () => {
+      this.audio.setMuted(!this.audio.muted);
+      d.btnMute.textContent = this.audio.muted ? '开启声音' : '静音';
+    });
+    d.btnTitle.addEventListener('click', () => {
+      saveGame(this);
+      this.setMode('title');
+      if (hasSave()) d.btnContinue.style.display = 'inline-flex';
+    });
+    d.btnRespawn.addEventListener('click', () => this.respawn());
+  }
+
+  start(continueSave) {
+    this.audio.init();
+    const save = continueSave ? loadGame() : null;
+    this.buildWorld(save);
+    this.dom.help.classList.add('hidden');
+    this.setMode('playing');
+    if (!save) this.missions.start();
+    else this.hud.notify('已读取巡夜档案', 'info');
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    this.dom.title.classList.toggle('hidden', mode !== 'title');
+    this.dom.pause.classList.toggle('hidden', mode !== 'paused');
+    this.dom.death.classList.toggle('hidden', mode !== 'dead');
+    this.canvas.style.cursor = mode === 'playing' ? 'crosshair' : 'default';
+    if (mode === 'paused' || mode === 'title') saveGame(this);
+  }
+
+  respawn() {
+    const lit = this.city.shrines.find((s) => s.lit);
+    this.player.x = lit ? lit.x : this.city.spawn.x;
+    this.player.y = lit ? lit.y : this.city.spawn.y;
+    this.player.hp = this.player.maxHp;
+    this.player.qi = this.player.maxQi;
+    this.player.stamina = this.player.maxStamina;
+    this.player.state = 'idle';
+    this.player.attack = null;
+    this.player.invuln = 1.5;
+    this.heat = Math.max(0, this.heat - 40);
+    this.renderer.camera.x = this.player.x;
+    this.renderer.camera.y = this.player.y;
+    this.hud.notify('灵息重聚 · 再次出勤', 'info');
+    this.setMode('playing');
+  }
+
+  onEnemyKilled(enemy) {
+    this.missions.onKill(enemy, this);
+    this.heat = clamp(this.heat + BALANCE.heat.gainPerKill * (enemy.cfg.boss ? 3 : 1), 0, 100);
+    if (enemy.cfg.boss) {
+      this.missions.bossDefeated = true;
+      this.missions.checkCompletion(this);
+      this.hud.notify('镇墓兽已伏诛 · 玄陵暂安', 'info');
+      this.missions.say('「铁面倒下了。但地脉还在跳……今夜远没有结束。」', 7);
+    }
+  }
+
+  spawnEnemy(type, x, y) {
+    const col = this.city.collideCircle(x, y, 22);
+    const e = new Enemy(type, col.x, col.y);
+    this.enemies.push(e);
+    return e;
+  }
+
+  updateSpawning(dt) {
+    const night = this.env.nightFactor;
+    for (const r of this.city.rifts) {
+      r.active = !r.sealed && (r.boss ? night > 0.3 : night > 0.5);
+    }
+
+    // Boss：主线推进到 c3 且入夜后，在玄陵大结界现身
+    if (!this.bossSpawned && this.missions.current.type === 'boss' && night > 0.45) {
+      const arena = this.city.rifts.find((r) => r.boss);
+      if (arena) {
+        this.spawnEnemy('boss', arena.x, arena.y);
+        this.bossSpawned = true;
+        this.audio.sfx('boss');
+        this.missions.showBanner('镇墓兽 · 铁面', '玄陵大结界已开', 4);
+        this.hud.notify('妖王现身 · 玄陵', 'danger');
+      }
+    }
+
+    this.spawnTimer -= dt;
+    if (this.spawnTimer > 0) return;
+    this.spawnTimer = night > 0.5 ? 3.2 : 9;
+
+    const alive = this.enemies.filter((e) => !e.dead).length;
+    const cap = Math.floor(5 + night * 12 + (this.heat > BALANCE.heat.threshold ? 4 : 0));
+    if (alive >= cap) return;
+
+    const activeRifts = this.city.rifts.filter((r) => r.active && !r.boss);
+    let sx, sy;
+    if (activeRifts.length && Math.random() < 0.7) {
+      const r = activeRifts[Math.floor(Math.random() * activeRifts.length)];
+      const a = Math.random() * Math.PI * 2;
+      sx = r.x + Math.cos(a) * (r.radius + 35);
+      sy = r.y + Math.sin(a) * (r.radius + 35);
+    } else {
+      // 玩家视野边缘刷新，避免贴脸
+      const a = Math.random() * Math.PI * 2;
+      const d = 480 + Math.random() * 220;
+      sx = this.player.x + Math.cos(a) * d;
+      sy = this.player.y + Math.sin(a) * d;
+    }
+    if (dist(sx, sy, this.player.x, this.player.y) < 240) return;
+
+    const roll = Math.random();
+    const type = night > 0.5
+      ? (roll < 0.5 ? 'wraith' : roll < 0.78 ? 'fox' : 'golem')
+      : (roll < 0.75 ? 'wraith' : 'fox');
+    this.spawnEnemy(type, sx, sy);
+    if (night > 0.5) this.combat.spawn('ring', sx, sy, 70, '#b06bff');
+  }
+
+  handleVehicleInteraction() {
+    const p = this.player;
+    if (!this.input.justPressed('interact')) return;
+    if (p.inVehicle) {
+      const v = p.inVehicle;
+      v.occupied = false;
+      p.inVehicle = null;
+      const side = v.angle + Math.PI / 2;
+      const col = this.city.collideCircle(v.x + Math.cos(side) * 48, v.y + Math.sin(side) * 48, p.radius);
+      p.x = col.x; p.y = col.y;
+      p.state = 'idle';
+      this.audio.sfx('ui');
+      return;
+    }
+    const car = p.nearestEntity(this.vehicles, 66);
+    if (car && car.hp > 0) {
+      car.occupied = true;
+      p.inVehicle = car;
+      p.state = 'drive';
+      this.audio.sfx('ui');
+      this.hud.notify('已登车 · H 鸣笛', 'info');
+    }
+  }
+
+  update(dt) {
+    const ctx = {
+      player: this.player, city: this.city, env: this.env,
+      enemies: this.enemies, vehicles: this.vehicles, npcs: this.npcs,
+      combat: this.combat, missions: this.missions, input: this.input,
+      audio: this.audio, fx: this.combat, missiles: this.combat.missiles,
+      hitstop: (t) => this.combat.addHitstop(t),
+      shake: (v) => this.combat.addShake(v),
+      notify: (msg, tone) => this.hud.notify(msg, tone),
+      spawnEnemy: (type, x, y) => this.spawnEnemy(type, x, y),
+      onKill: (e) => this.onEnemyKilled(e),
+    };
+
+    if (this.input.justPressed('pause')) {
+      this.setMode(this.mode === 'playing' ? 'paused' : 'playing');
+      this.input.endFrame();
+      return;
+    }
+    if (this.mode !== 'playing') return;
+
+    this.env.update(dt);
+    this.heat = Math.max(0, this.heat - BALANCE.heat.decayPerSec * dt);
+    this.updateSpawning(dt);
+    this.handleVehicleInteraction();
+
+    // 命中停顿：短暂冻结世界，保留镜头与 HUD 更新
+    const frozen = this.combat.hitstop > 0;
+    if (frozen) {
+      this.combat.hitstop = Math.max(0, this.combat.hitstop - dt);
+    } else {
+      const aimWorld = this.renderer.screenToWorld(
+        this.input.mouse.x / (window.devicePixelRatio || 1),
+        this.input.mouse.y / (window.devicePixelRatio || 1)
+      );
+      const aimAngle = this.input.mouse.down ? Math.atan2(aimWorld.y - this.player.y, aimWorld.x - this.player.x) : null;
+
+      if (this.player.inVehicle) {
+        this.player.inVehicle.update(dt, this.input, this.city, this.player);
+        if (this.input.justPressed('horn') && this.player.inVehicle.hornCooldown <= 0) {
+          this.player.inVehicle.hornCooldown = 0.6;
+          this.audio.sfx('horn');
+        }
+        this.player.stamina = clamp(this.player.stamina + 25 * dt, 0, this.player.maxStamina);
+        this.player.qi = clamp(this.player.qi + 8 * dt, 0, this.player.maxQi);
+      } else {
+        this.player.update(dt, this.input, this.city, aimAngle);
+      }
+
+      for (const v of this.vehicles) {
+        if (v !== this.player.inVehicle) v.update(dt, null, this.city, null);
+        v.ramEnemies(this.enemies, this.audio, this.combat);
+      }
+
+      this.combat.update(dt, ctx);
+      for (const e of this.enemies) {
+        e.update(dt, {
+          ...ctx,
+          player: this.player,
+          onKill: this.onEnemyKilled,
+        });
+      }
+      this.enemies = this.enemies.filter((e) => !e.dead || e.deathTimer > 0);
+
+      this.missions.update(dt, ctx);
+      this.hud.update(dt);
+
+      // 行人缓慢巡街
+      for (const n of this.npcs) {
+        const nx = n.x + Math.cos(n.angle) * 22 * dt;
+        const ny = n.y + Math.sin(n.angle) * 22 * dt;
+        const col = this.city.collideCircle(nx, ny, 10);
+        if (col.hit) n.angle += 1.8;
+        else { n.x = nx; n.y = ny; }
+      }
+    }
+
+    const intensity = clamp(this.enemies.filter((e) => !e.dead && dist(e.x, e.y, this.player.x, this.player.y) < 420).length / 6, 0, 1);
+    this.audio.update(dt, {
+      rain: this.env.rainIntensity,
+      night: this.env.nightFactor,
+      intensity,
+    });
+
+    this.renderer.updateCamera(dt, this.player.inVehicle || this.player, this.combat,
+      this.player.inVehicle ? 0.82 : 1.0);
+
+    this.saveTimer += dt;
+    if (this.saveTimer > 25) { this.saveTimer = 0; saveGame(this); }
+
+    if (this.player.hp <= 0) {
+      this.setMode('dead');
+    }
+  }
+
+  get scene() { return this.mode; }
+  get entities() { return this.enemies.length + this.vehicles.length + this.npcs.length; }
+
+  loop(t) {
+    const rawDt = (t - this.lastTime) / 1000 || 0;
+    if (rawDt > 0 && rawDt < 1) this.fps = this.fps * 0.9 + (1 / rawDt) * 0.1;
+    const dt = Math.min(0.05, rawDt);
+    this.lastTime = t;
+    if (this.mode === 'title') {
+      // 标题界面：镜头在中央广场缓慢巡游，展示霓虹夜景
+      this.env.update(dt);
+      this.renderer.camera.x = this.city.spawn.x + Math.sin(t * 0.00018) * 180;
+      this.renderer.camera.y = this.city.spawn.y + Math.cos(t * 0.00014) * 120;
+      this.renderer.camera.zoom = 0.9;
+    } else {
+      this.update(dt);
+    }
+    this.renderer.render(this);
+    if (this.mode === 'playing') this.hud.render(this);
+    this.input.endFrame();
+    requestAnimationFrame((next) => this.loop(next));
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const game = new Game();
+  window.__NIGHTWATCH__ = game;
+  // 工程协作契约（供 ENG 的自动化冒烟测试读取）
+  window.__game = game;
+});

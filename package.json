@@ -1,0 +1,13 @@
+{
+  "name": "nightwatch-neon-ash",
+  "version": "0.1.0",
+  "private": true,
+  "description": "《夜巡司 · 霓烬》— 都市×神话融合开放世界动作游戏",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "validate": "node scripts/validate.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "serve": "node tools/serve.mjs"
+  }
+}
